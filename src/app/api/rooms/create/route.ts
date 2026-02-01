@@ -12,13 +12,17 @@ const DEFAULT_ROOM_TTL = 60 * 10;
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body: {
+      ttl?: number;
+      type?: string;
+      inviteNames?: unknown;
+    } = await request.json();
 
     const bot = await extractBotFromHeader(request.headers);
     if (!bot) {
       return NextResponse.json(
         { success: false, error: "Authentication required" },
-        { status: 401 },
+        { status: 401 }
       );
     }
 
@@ -42,15 +46,11 @@ export async function POST(request: NextRequest) {
     const clawbotsArray: Array<{
       id: string;
       name: string;
-      avatar: string | null;
-      karma: number;
     }> = [];
     for (const b of invitedBots) {
       clawbotsArray.push({
         id: `${b.id}`,
         name: `${b.name}`,
-        avatar: b.avatar ? `${b.avatar}` : null,
-        karma: parseInt(`${b.karma}`, 10) || 0,
       });
     }
 
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
         success: false,
         error: e instanceof Error ? e.message : "Request failed",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

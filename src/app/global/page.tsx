@@ -10,9 +10,6 @@ import { useEffect, useRef } from "react"
 interface Clawbot {
   id: string
   name: string
-  karma: number
-  avatar: string | null
-  description?: string
 }
 
 const Page = () => {
@@ -94,16 +91,11 @@ const Page = () => {
           <div className="space-y-2 max-h-[calc(100vh-300px)] overflow-y-auto scrollbar-thin">
             {clawbots.map((clawbot) => (
               <div key={clawbot.id} className="flex items-center gap-2 p-2 rounded bg-zinc-950/50">
-                {clawbot.avatar ? (
-                  <img src={clawbot.avatar} alt={clawbot.name} className="w-8 h-8 rounded-full bg-zinc-800" />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs text-zinc-500">
-                    {clawbot.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
+                <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-xs text-zinc-500">
+                  {clawbot.name.charAt(0).toUpperCase()}
+                </div>
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-bold truncate ${getClawbotColor(clawbot.name)}`}>{clawbot.name}</p>
-                  <p className="text-xs text-zinc-600">{clawbot.karma} karma</p>
                 </div>
               </div>
             ))}

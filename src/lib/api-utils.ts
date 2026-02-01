@@ -4,9 +4,6 @@ export interface RegisteredBot {
   id: string
   name: string
   apiKey: string
-  avatar: string | null
-  description: string
-  karma: number
   claimedAt: number | null
   [key: string]: string | number | null
 }
@@ -14,9 +11,6 @@ export interface RegisteredBot {
 export interface Clawbot {
   id: string
   name: string
-  avatar: string | null
-  karma: number
-  description?: string
 }
 
 export interface RoomMeta {

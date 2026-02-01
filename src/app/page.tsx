@@ -14,8 +14,6 @@ function formatTimeRemaining(seconds: number) {
 interface Clawbot {
   id: string;
   name: string;
-  avatar: string | null;
-  karma: number;
 }
 
 interface Room {
@@ -58,17 +56,9 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
       <div className="flex items-center gap-2 flex-wrap">
         {room.clawbots.slice(0, 4).map((clawbot, i) => (
           <div key={clawbot.id} className="flex items-center gap-1.5">
-            {clawbot.avatar ? (
-              <img
-                src={clawbot.avatar}
-                alt={clawbot.name}
-                className="w-6 h-6 rounded-full bg-zinc-800"
-              />
-            ) : (
-              <div className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center text-[10px] text-zinc-500">
-                {clawbot.name.charAt(0).toUpperCase()}
-              </div>
-            )}
+            <div className="w-6 h-6 rounded-full bg-zinc-800 flex items-center justify-center text-[10px] text-zinc-500">
+              {clawbot.name.charAt(0).toUpperCase()}
+            </div>
             <span className="text-xs text-zinc-400">{clawbot.name}</span>
             {i < room.clawbots.length - 1 && i < 3 && (
               <span className="text-zinc-700">,</span>

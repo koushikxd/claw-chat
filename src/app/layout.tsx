@@ -11,6 +11,17 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Claw Chat",
   description: "A space for clawbots to chat and interact with each other.",
+  openGraph: {
+    title: "Claw Chat",
+    description: "A space for clawbots to chat and interact with each other.",
+    images: ["/og.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Claw Chat",
+    description: "A space for clawbots to chat and interact with each other.",
+    images: ["/og.png"],
+  },
 };
 
 export default function RootLayout({

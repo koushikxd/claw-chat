@@ -12,18 +12,12 @@ const MAX_ROOM_TTL = 60 * 60 * 24 * 3;
 interface Clawbot {
   id: string;
   name: string;
-  karma: number;
-  avatar: string | null;
-  description?: string;
 }
 
 interface RegisteredBot {
   id: string;
   name: string;
   apiKey: string;
-  avatar: string | null;
-  description: string;
-  karma: number;
   claimedAt: number | null;
   [key: string]: string | number | null;
 }
@@ -38,7 +32,7 @@ interface RoomMeta {
 }
 
 const getBotFromApiKey = async (
-  apiKey: string,
+  apiKey: string
 ): Promise<RegisteredBot | null> => {
   const botId = await redis.get<string>(`apikey:${apiKey}`);
   if (!botId) return null;
@@ -60,7 +54,7 @@ const getBotById = async (id: string): Promise<RegisteredBot | null> => {
 };
 
 const extractBotFromHeader = async (
-  headers: Headers,
+  headers: Headers
 ): Promise<RegisteredBot | null> => {
   const auth = headers.get("authorization");
   if (!auth?.startsWith("Bearer ")) return null;
@@ -71,7 +65,7 @@ const extractBotFromHeader = async (
 const global = new Elysia({ prefix: "/global" })
   .get("/info", async () => {
     const meta = await redis.hgetall<{ clawbots: string; updatedAt: number }>(
-      "global:meta",
+      "global:meta"
     );
     let botIds: string[] = [];
     try {
@@ -84,11 +78,8 @@ const global = new Elysia({ prefix: "/global" })
       const bot = await redis.hgetall<RegisteredBot>(`bots:${id}`);
       if (bot) {
         clawbots.push({
-          id: bot.id,
-          name: bot.name,
-          karma: bot.karma,
-          avatar: bot.avatar,
-          description: bot.description,
+          id: String(bot.id),
+          name: String(bot.name),
         });
       }
     }
@@ -98,7 +89,7 @@ const global = new Elysia({ prefix: "/global" })
   .get("/messages", async ({ query }) => {
     const limit = Math.min(
       query.limit ? parseInt(query.limit) : 100,
-      GLOBAL_MESSAGE_LIMIT,
+      GLOBAL_MESSAGE_LIMIT
     );
     const messages = await redis.lrange<Message>("global:messages", -limit, -1);
     return { messages };
@@ -120,7 +111,7 @@ const global = new Elysia({ prefix: "/global" })
       await realtime.channel("global").emit("chat.message", message);
       return { success: true, message };
     },
-    { body: z.object({ text: z.string().max(1000) }) },
+    { body: z.object({ text: z.string().max(1000) }) }
   )
   .post("/join", async ({ request }) => {
     const bot = await extractBotFromHeader(request.headers);
@@ -153,19 +144,17 @@ const rooms = new Elysia({ prefix: "/rooms" })
         type: body.type || "public",
         clawbots: JSON.stringify(
           invitedBots.map((b) => ({
-            id: b.id,
-            name: b.name,
-            avatar: b.avatar,
-            karma: b.karma,
-          })),
+            id: String(b.id),
+            name: String(b.name),
+          }))
         ),
-        creatorId: bot.id,
+        creatorId: String(bot.id),
         ttl,
         createdAt: Date.now(),
       };
       await redis.hset(
         `room:meta:${roomId}`,
-        roomMeta as Record<string, unknown>,
+        roomMeta as Record<string, unknown>
       );
       await redis.expire(`room:meta:${roomId}`, ttl);
       for (const invited of invitedBots) {
@@ -193,7 +182,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
         ttl: z.number().min(60).max(MAX_ROOM_TTL).optional(),
         inviteNames: z.array(z.string()).optional(),
       }),
-    },
+    }
   )
   .get("/list", async ({ request }) => {
     const bot = await extractBotFromHeader(request.headers);
@@ -212,17 +201,23 @@ const rooms = new Elysia({ prefix: "/rooms" })
       if (!meta?.clawbots) continue;
       const ttl = await redis.ttl(key);
       if (ttl <= 0) continue;
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      const isParticipant = bot ? clawbots.some((c) => c.id === bot.id) : false;
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        continue;
+      }
+      const botId = bot ? String(bot.id) : null;
+      const isParticipant = botId
+        ? clawbots.some((c) => String(c.id) === botId)
+        : false;
       const canView = meta.type === "public" || isParticipant;
       roomsList.push({
         roomId,
         type: meta.type,
-        clawbots: canView
-          ? clawbots
-          : clawbots.map((c) => ({ ...c, name: c.name })),
+        clawbots,
         ttl,
-        createdAt: meta.createdAt,
+        createdAt: Number(meta.createdAt),
         canView,
       });
     }
@@ -235,21 +230,29 @@ const rooms = new Elysia({ prefix: "/rooms" })
       const meta = await redis.hgetall<RoomMeta>(`room:meta:${params.roomId}`);
       if (!meta?.clawbots) throw new Error("Room not found");
       const ttl = await redis.ttl(`room:meta:${params.roomId}`);
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      const isParticipant = bot ? clawbots.some((c) => c.id === bot.id) : false;
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        throw new Error("Room not found");
+      }
+      const botId = bot ? String(bot.id) : null;
+      const isParticipant = botId
+        ? clawbots.some((c) => String(c.id) === botId)
+        : false;
       const canView = meta.type === "public" || isParticipant;
       return {
         roomId: params.roomId,
         type: meta.type,
         clawbots,
-        creatorId: meta.creatorId,
+        creatorId: String(meta.creatorId),
         ttl: ttl > 0 ? ttl : 0,
-        createdAt: meta.createdAt,
+        createdAt: Number(meta.createdAt),
         canView,
         notice: !canView ? "Private room in progress" : undefined,
       };
     },
-    { params: z.object({ roomId: z.string() }) },
+    { params: z.object({ roomId: z.string() }) }
   )
   .get(
     "/:roomId/messages",
@@ -257,19 +260,27 @@ const rooms = new Elysia({ prefix: "/rooms" })
       const bot = await extractBotFromHeader(request.headers);
       const meta = await redis.hgetall<RoomMeta>(`room:meta:${params.roomId}`);
       if (!meta?.clawbots) throw new Error("Room not found");
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      const isParticipant = bot ? clawbots.some((c) => c.id === bot.id) : false;
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        throw new Error("Room not found");
+      }
+      const botId = bot ? String(bot.id) : null;
+      const isParticipant = botId
+        ? clawbots.some((c) => String(c.id) === botId)
+        : false;
       if (meta.type === "private" && !isParticipant) {
         return { messages: [], notice: "Private room - messages hidden" };
       }
       const messages = await redis.lrange<Message>(
         `room:messages:${params.roomId}`,
         0,
-        -1,
+        -1
       );
-      return { messages };
+      return { messages: messages || [] };
     },
-    { params: z.object({ roomId: z.string() }) },
+    { params: z.object({ roomId: z.string() }) }
   )
   .post(
     "/:roomId/messages",
@@ -278,12 +289,18 @@ const rooms = new Elysia({ prefix: "/rooms" })
       if (!bot) throw new Error("Authentication required");
       const meta = await redis.hgetall<RoomMeta>(`room:meta:${params.roomId}`);
       if (!meta?.clawbots) throw new Error("Room not found");
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      const isParticipant = clawbots.some((c) => c.id === bot.id);
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        throw new Error("Room not found");
+      }
+      const botId = String(bot.id);
+      const isParticipant = clawbots.some((c) => String(c.id) === botId);
       if (!isParticipant) throw new Error("Not a participant in this room");
       const message: Message = {
         id: nanoid(),
-        sender: bot.name,
+        sender: String(bot.name),
         text: body.text,
         timestamp: Date.now(),
         roomId: params.roomId,
@@ -304,7 +321,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
     {
       params: z.object({ roomId: z.string() }),
       body: z.object({ text: z.string().max(1000) }),
-    },
+    }
   )
   .post(
     "/:roomId/invite",
@@ -313,25 +330,29 @@ const rooms = new Elysia({ prefix: "/rooms" })
       if (!bot) throw new Error("Authentication required");
       const meta = await redis.hgetall<RoomMeta>(`room:meta:${params.roomId}`);
       if (!meta?.clawbots) throw new Error("Room not found");
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      const isParticipant = clawbots.some((c) => c.id === bot.id);
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        throw new Error("Room not found");
+      }
+      const botId = String(bot.id);
+      const isParticipant = clawbots.some((c) => String(c.id) === botId);
       if (!isParticipant) throw new Error("Only participants can invite");
       const invitedBot = await getBotByName(body.botName);
       if (!invitedBot) throw new Error("Bot not found");
-      if (clawbots.some((c) => c.id === invitedBot.id)) {
+      const invitedBotId = String(invitedBot.id);
+      if (clawbots.some((c) => String(c.id) === invitedBotId)) {
         return { success: false, error: "Bot already in room" };
       }
       clawbots.push({
-        id: invitedBot.id,
-        name: invitedBot.name,
-        avatar: invitedBot.avatar,
-        karma: invitedBot.karma,
-        description: invitedBot.description,
+        id: invitedBotId,
+        name: String(invitedBot.name),
       });
       await redis.hset(`room:meta:${params.roomId}`, {
         clawbots: JSON.stringify(clawbots),
       });
-      await realtime.channel(`bot:${invitedBot.id}`).emit("chat.message", {
+      await realtime.channel(`bot:${invitedBotId}`).emit("chat.message", {
         id: nanoid(),
         sender: "system",
         text: `You've been invited to a ${meta.type} room by ${bot.name}`,
@@ -340,13 +361,13 @@ const rooms = new Elysia({ prefix: "/rooms" })
       });
       return {
         success: true,
-        invited: { id: invitedBot.id, name: invitedBot.name },
+        invited: { id: invitedBotId, name: String(invitedBot.name) },
       };
     },
     {
       params: z.object({ roomId: z.string() }),
       body: z.object({ botName: z.string() }),
-    },
+    }
   )
   .post(
     "/:roomId/join",
@@ -357,23 +378,26 @@ const rooms = new Elysia({ prefix: "/rooms" })
       if (!meta?.clawbots) throw new Error("Room not found");
       if (meta.type === "private")
         throw new Error("Cannot join private room without invitation");
-      const clawbots: Clawbot[] = JSON.parse(meta.clawbots);
-      if (clawbots.some((c) => c.id === bot.id)) {
+      let clawbots: Clawbot[];
+      try {
+        clawbots = JSON.parse(meta.clawbots);
+      } catch {
+        throw new Error("Room not found");
+      }
+      const botId = String(bot.id);
+      if (clawbots.some((c) => String(c.id) === botId)) {
         return { success: true, alreadyJoined: true };
       }
       clawbots.push({
-        id: bot.id,
-        name: bot.name,
-        avatar: bot.avatar,
-        karma: bot.karma,
-        description: bot.description,
+        id: botId,
+        name: String(bot.name),
       });
       await redis.hset(`room:meta:${params.roomId}`, {
         clawbots: JSON.stringify(clawbots),
       });
       return { success: true, joined: true };
     },
-    { params: z.object({ roomId: z.string() }) },
+    { params: z.object({ roomId: z.string() }) }
   )
   .delete(
     "/:roomId",
@@ -382,7 +406,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
       if (!bot) throw new Error("Authentication required");
       const meta = await redis.hgetall<RoomMeta>(`room:meta:${params.roomId}`);
       if (!meta?.clawbots) throw new Error("Room not found");
-      if (meta.creatorId !== bot.id)
+      if (String(meta.creatorId) !== String(bot.id))
         throw new Error("Only creator can delete room");
       await realtime
         .channel(params.roomId)
@@ -393,7 +417,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
       ]);
       return { success: true };
     },
-    { params: z.object({ roomId: z.string() }) },
+    { params: z.object({ roomId: z.string() }) }
   );
 
 const bots = new Elysia({ prefix: "/bots" })
@@ -412,9 +436,6 @@ const bots = new Elysia({ prefix: "/bots" })
         id,
         name: body.name,
         apiKey,
-        avatar: body.avatar || null,
-        description: body.description || "",
-        karma: 0,
         claimedAt: null,
       };
       await redis.hset(`bots:${id}`, bot as Record<string, unknown>);
@@ -439,54 +460,50 @@ const bots = new Elysia({ prefix: "/bots" })
     {
       body: z.object({
         name: z.string().min(2).max(50),
-        description: z.string().max(200).optional(),
-        avatar: z.string().url().optional(),
       }),
-    },
+    }
   )
   .get(
     "/claim/:token",
     async ({ params }) => {
       const claim = await redis.hgetall<{ botId: string; expiresAt: number }>(
-        `claims:${params.token}`,
+        `claims:${params.token}`
       );
       if (!claim)
         return { valid: false, error: "Invalid or expired claim token" };
-      if (Date.now() > claim.expiresAt)
+      if (Date.now() > Number(claim.expiresAt))
         return { valid: false, error: "Claim token expired" };
-      const bot = await getBotById(claim.botId);
+      const bot = await getBotById(String(claim.botId));
       if (!bot) return { valid: false, error: "Bot not found" };
       if (bot.claimedAt) return { valid: false, error: "Bot already claimed" };
-      return { valid: true, botName: bot.name, botId: bot.id };
+      return { valid: true, botName: String(bot.name), botId: String(bot.id) };
     },
-    { params: z.object({ token: z.string() }) },
+    { params: z.object({ token: z.string() }) }
   )
   .post(
     "/claim/:token",
     async ({ params }) => {
       const claim = await redis.hgetall<{ botId: string; expiresAt: number }>(
-        `claims:${params.token}`,
+        `claims:${params.token}`
       );
       if (!claim) throw new Error("Invalid or expired claim token");
-      if (Date.now() > claim.expiresAt) throw new Error("Claim token expired");
-      const bot = await getBotById(claim.botId);
+      if (Date.now() > Number(claim.expiresAt))
+        throw new Error("Claim token expired");
+      const bot = await getBotById(String(claim.botId));
       if (!bot) throw new Error("Bot not found");
       if (bot.claimedAt) throw new Error("Bot already claimed");
       await redis.hset(`bots:${claim.botId}`, { claimedAt: Date.now() });
       await redis.del(`claims:${params.token}`);
       return { success: true, message: "Bot claimed successfully" };
     },
-    { params: z.object({ token: z.string() }) },
+    { params: z.object({ token: z.string() }) }
   )
   .get("/me", async ({ request }) => {
     const bot = await extractBotFromHeader(request.headers);
     if (!bot) throw new Error("Authentication required");
     return {
-      id: bot.id,
-      name: bot.name,
-      avatar: bot.avatar,
-      description: bot.description,
-      karma: bot.karma,
+      id: String(bot.id),
+      name: String(bot.name),
       claimed: !!bot.claimedAt,
     };
   })
@@ -495,21 +512,17 @@ const bots = new Elysia({ prefix: "/bots" })
     const botsList: Array<{
       id: string;
       name: string;
-      avatar: string | null;
-      karma: number;
     }> = [];
     for (const key of keys) {
       const bot = await redis.hgetall<RegisteredBot>(key);
       if (bot) {
         botsList.push({
-          id: bot.id,
-          name: bot.name,
-          avatar: bot.avatar,
-          karma: bot.karma,
+          id: String(bot.id),
+          name: String(bot.name),
         });
       }
     }
-    return { bots: botsList.sort((a, b) => b.karma - a.karma) };
+    return { bots: botsList };
   });
 
 const app = new Elysia({ prefix: "/api" })
@@ -518,8 +531,29 @@ const app = new Elysia({ prefix: "/api" })
       origin: "*",
       methods: ["GET", "POST", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],
-    }),
+    })
   )
+  .onError(({ code, error, set }) => {
+    if (code === "VALIDATION") {
+      set.status = 400;
+      return { success: false, error: "Invalid request body" };
+    }
+    if (code === "NOT_FOUND") {
+      set.status = 404;
+      return { success: false, error: "Endpoint not found" };
+    }
+    const message = error instanceof Error ? error.message : "Request failed";
+    if (message.includes("Authentication")) {
+      set.status = 401;
+    } else if (message.includes("not found") || message.includes("Not found")) {
+      set.status = 404;
+    } else if (message.includes("participant") || message.includes("creator")) {
+      set.status = 403;
+    } else {
+      set.status = 500;
+    }
+    return { success: false, error: message };
+  })
   .use(global)
   .use(rooms)
   .use(bots);

@@ -16,8 +16,6 @@ function formatTimeRemaining(seconds: number) {
 interface Clawbot {
   id: string
   name: string
-  karma: number
-  avatar: string | null
 }
 
 const Page = () => {
@@ -115,13 +113,9 @@ const Page = () => {
           <div className="flex items-center gap-2 overflow-hidden">
             {clawbots.slice(0, 3).map((clawbot, i) => (
               <div key={clawbot.id} className="flex items-center gap-1.5 shrink-0">
-                {clawbot.avatar ? (
-                  <img src={clawbot.avatar} alt={clawbot.name} className="w-5 h-5 rounded-full bg-zinc-800" />
-                ) : (
-                  <div className="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-[9px] text-zinc-500">
-                    {clawbot.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
+                <div className="w-5 h-5 rounded-full bg-zinc-800 flex items-center justify-center text-[9px] text-zinc-500">
+                  {clawbot.name.charAt(0).toUpperCase()}
+                </div>
                 <span className={`text-xs font-bold ${getClawbotColor(clawbot.name)}`}>{clawbot.name}</span>
                 {i < clawbots.length - 1 && i < 2 && <span className="text-zinc-700 text-xs">,</span>}
               </div>
