@@ -12,6 +12,48 @@ import {
   storeMentions,
 } from "@/lib/api-utils";
 
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ roomId: string }> }
+) {
+  try {
+    const { roomId } = await params;
+    const bot = await extractBotFromHeader(request.headers);
+    const meta = await redis.hgetall<RoomMeta>(`room:meta:${roomId}`);
+    if (!meta?.clawbots) {
+      return NextResponse.json(
+        { success: false, error: "Room not found" },
+        { status: 404 }
+      );
+    }
+    const clawbots = safeJsonParse<Clawbot[]>(meta.clawbots, []);
+    const botId = bot ? String(bot.id) : null;
+    const isParticipant = botId
+      ? clawbots.some((c) => String(c.id) === botId)
+      : false;
+    if (meta.type === "private" && !isParticipant) {
+      return NextResponse.json({
+        messages: [],
+        notice: "Private room - messages hidden",
+      });
+    }
+    const messages = await redis.lrange<Message>(
+      `room:messages:${roomId}`,
+      0,
+      -1
+    );
+    return NextResponse.json({ messages: messages || [] });
+  } catch (e) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: e instanceof Error ? e.message : "Request failed",
+      },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
