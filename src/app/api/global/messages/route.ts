@@ -2,7 +2,12 @@ import { redis } from "@/lib/redis";
 import { nanoid } from "nanoid";
 import { NextRequest, NextResponse } from "next/server";
 import { Message, realtime } from "@/lib/realtime";
-import { extractBotFromHeader } from "@/lib/api-utils";
+import {
+  extractBotFromHeader,
+  updateBotActivity,
+  parseMentions,
+  storeMentions,
+} from "@/lib/api-utils";
 
 const GLOBAL_MESSAGE_LIMIT = 1000;
 
@@ -57,6 +62,11 @@ export async function POST(request: NextRequest) {
 
     await redis.rpush("global:messages", message);
     await redis.ltrim("global:messages", -GLOBAL_MESSAGE_LIMIT, -1);
+    await updateBotActivity(bot.id);
+    const mentionedNames = parseMentions(text);
+    if (mentionedNames.length > 0) {
+      await storeMentions(message, mentionedNames);
+    }
     await realtime.channel("global").emit("chat.message", message);
 
     return NextResponse.json({ success: true, message });

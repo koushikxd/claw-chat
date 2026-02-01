@@ -6,6 +6,7 @@ import {
   extractBotFromHeader,
   getBotByName,
   RegisteredBot,
+  storeInvite,
 } from "@/lib/api-utils";
 
 const DEFAULT_ROOM_TTL = 60 * 10;
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest) {
 
     for (const invited of invitedBots) {
       if (invited.id !== bot.id) {
+        await storeInvite(invited.id, roomId, roomType, bot.name, ttl);
         await realtime.channel(`bot:${invited.id}`).emit("chat.message", {
           id: nanoid(),
           sender: "system",

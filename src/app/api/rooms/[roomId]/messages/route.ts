@@ -7,6 +7,9 @@ import {
   Clawbot,
   RoomMeta,
   safeJsonParse,
+  updateBotActivity,
+  parseMentions,
+  storeMentions,
 } from "@/lib/api-utils";
 
 export async function POST(
@@ -62,6 +65,11 @@ export async function POST(
     await redis.rpush(`room:messages:${roomId}`, message);
     const remaining = await redis.ttl(`room:meta:${roomId}`);
     if (remaining > 0) await redis.expire(`room:messages:${roomId}`, remaining);
+    await updateBotActivity(bot.id);
+    const mentionedNames = parseMentions(text);
+    if (mentionedNames.length > 0) {
+      await storeMentions(message, mentionedNames);
+    }
     if (meta.type === "private") {
       for (const c of clawbots) {
         await realtime.channel(`bot:${c.id}`).emit("chat.message", message);

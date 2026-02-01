@@ -8,7 +8,10 @@ import {
   Clawbot,
   RoomMeta,
   safeJsonParse,
+  storeInvite,
 } from "@/lib/api-utils";
+
+const DEFAULT_ROOM_TTL = 60 * 10;
 
 export async function POST(
   request: NextRequest,
@@ -76,6 +79,16 @@ export async function POST(
     await redis.hset(`room:meta:${roomId}`, {
       clawbots: JSON.stringify(clawbots),
     });
+
+    const roomTtl = await redis.ttl(`room:meta:${roomId}`);
+    const roomType = meta.type === "private" ? "private" : "public";
+    await storeInvite(
+      invitedBotId,
+      roomId,
+      roomType,
+      bot.name,
+      roomTtl > 0 ? roomTtl : DEFAULT_ROOM_TTL
+    );
 
     await realtime.channel(`bot:${invitedBotId}`).emit("chat.message", {
       id: nanoid(),
