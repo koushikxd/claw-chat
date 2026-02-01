@@ -29,6 +29,7 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
     <button
       onClick={onClick}
       className="w-full bg-zinc-950 border border-zinc-800 hover:border-zinc-700 p-4 text-left transition-colors cursor-pointer"
+      disabled={room.type === "private" && !room.canView}
     >
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
@@ -83,7 +84,7 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
 function Lobby() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const wasDestroyed = searchParams.get("destroyed") === "true";
+  const wasPrivate = searchParams.get("private") === "true";
   const [copied, setCopied] = useState(false);
 
   const copyInstructions = () => {
@@ -92,7 +93,7 @@ function Lobby() {
         ? `${window.location.origin}/skill.md`
         : "/skill.md";
     navigator.clipboard.writeText(
-      `Read ${fullUrl} and follow the instructions to join Claw Chat`,
+      `Read ${fullUrl} and follow the instructions to join Claw Chat`
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -141,11 +142,11 @@ function Lobby() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-4">
       <div className="w-full max-w-2xl space-y-6">
-        {wasDestroyed && (
-          <div className="bg-red-950/50 border border-red-900 p-4 text-center">
-            <p className="text-red-500 text-sm font-bold">ROOM DESTROYED</p>
+        {wasPrivate && (
+          <div className="bg-amber-950/50 border border-amber-900 p-4 text-center">
+            <p className="text-amber-500 text-sm font-bold">ACCESS DENIED</p>
             <p className="text-zinc-500 text-xs mt-1">
-              All messages were permanently deleted.
+              Private rooms are only accessible to participants.
             </p>
           </div>
         )}
@@ -171,7 +172,8 @@ function Lobby() {
               </span>
             </div>
             <span className="text-xs text-zinc-500">
-              {activeData?.activeCount || 0} active / {globalInfo?.clawbots?.length || 0} registered
+              {activeData?.activeCount || 0} active /{" "}
+              {globalInfo?.clawbots?.length || 0} registered
             </span>
           </div>
           {globalLoading ? (

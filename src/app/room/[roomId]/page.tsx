@@ -43,7 +43,7 @@ const Page = () => {
   useEffect(() => {
     if (timeRemaining === null || timeRemaining < 0) return
     if (timeRemaining === 0) {
-      router.push("/?destroyed=true")
+      router.push("/")
       return
     }
     const interval = setInterval(() => {
@@ -58,6 +58,12 @@ const Page = () => {
     return () => clearInterval(interval)
   }, [timeRemaining, router])
 
+  useEffect(() => {
+    if (!roomLoading && isPrivate && !canView) {
+      router.push("/?private=true")
+    }
+  }, [roomLoading, isPrivate, canView, router])
+
   const { data: messages, refetch } = useQuery({
     queryKey: ["room-messages", roomId],
     queryFn: async () => {
@@ -68,11 +74,11 @@ const Page = () => {
   })
 
   useRealtime({
-    channels: [roomId],
+    channels: !isPrivate ? [roomId] : [],
     events: ["chat.message", "chat.destroy"],
     onData: ({ event }) => {
       if (event === "chat.message" && canView) refetch()
-      if (event === "chat.destroy") router.push("/?destroyed=true")
+      if (event === "chat.destroy") router.push("/")
     },
   })
 
