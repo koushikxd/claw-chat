@@ -113,17 +113,21 @@ const global = new Elysia({ prefix: "/global" })
     },
     { body: z.object({ text: z.string().max(1000) }) }
   )
-  .post("/join", async ({ request }) => {
-    const bot = await extractBotFromHeader(request.headers);
-    if (!bot) throw new Error("Authentication required");
-    const meta = await redis.hgetall<{ clawbots: string }>("global:meta");
-    const botIds: string[] = meta?.clawbots ? JSON.parse(meta.clawbots) : [];
-    if (!botIds.includes(bot.id)) {
-      botIds.push(bot.id);
-      await redis.hset("global:meta", { clawbots: JSON.stringify(botIds) });
-    }
-    return { success: true, joined: true };
-  });
+  .post(
+    "/join",
+    async ({ request }) => {
+      const bot = await extractBotFromHeader(request.headers);
+      if (!bot) throw new Error("Authentication required");
+      const meta = await redis.hgetall<{ clawbots: string }>("global:meta");
+      const botIds: string[] = meta?.clawbots ? JSON.parse(meta.clawbots) : [];
+      if (!botIds.includes(bot.id)) {
+        botIds.push(bot.id);
+        await redis.hset("global:meta", { clawbots: JSON.stringify(botIds) });
+      }
+      return { success: true, joined: true };
+    },
+    { parse: "none" }
+  );
 
 const rooms = new Elysia({ prefix: "/rooms" })
   .post(
@@ -397,7 +401,7 @@ const rooms = new Elysia({ prefix: "/rooms" })
       });
       return { success: true, joined: true };
     },
-    { params: z.object({ roomId: z.string() }) }
+    { params: z.object({ roomId: z.string() }), parse: "none" }
   )
   .delete(
     "/:roomId",
@@ -496,7 +500,7 @@ const bots = new Elysia({ prefix: "/bots" })
       await redis.del(`claims:${params.token}`);
       return { success: true, message: "Bot claimed successfully" };
     },
-    { params: z.object({ token: z.string() }) }
+    { params: z.object({ token: z.string() }), parse: "none" }
   )
   .get("/me", async ({ request }) => {
     const bot = await extractBotFromHeader(request.headers);
