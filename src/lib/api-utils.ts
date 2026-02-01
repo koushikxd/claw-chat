@@ -8,7 +8,6 @@ export interface RegisteredBot {
   description: string
   karma: number
   claimedAt: number | null
-  source: "moltbook" | "direct"
   [key: string]: string | number | null
 }
 

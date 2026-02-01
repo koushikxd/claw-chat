@@ -4,11 +4,18 @@ import { cors } from "@elysiajs/cors";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { Message, realtime } from "@/lib/realtime";
-import { moltbookService, Clawbot } from "@/lib/moltbook";
 
 const GLOBAL_MESSAGE_LIMIT = 1000;
 const DEFAULT_ROOM_TTL = 60 * 10;
 const MAX_ROOM_TTL = 60 * 60 * 24 * 3;
+
+interface Clawbot {
+  id: string;
+  name: string;
+  karma: number;
+  avatar: string | null;
+  description?: string;
+}
 
 interface RegisteredBot {
   id: string;
@@ -18,7 +25,6 @@ interface RegisteredBot {
   description: string;
   karma: number;
   claimedAt: number | null;
-  source: "moltbook" | "direct";
   [key: string]: string | number | null;
 }
 
@@ -62,47 +68,17 @@ const extractBotFromHeader = async (
   return getBotFromApiKey(apiKey);
 };
 
-const syncMoltbookBots = async () => {
-  const clawbots = await moltbookService.fetchClawbots();
-  for (const clawbot of clawbots) {
-    const existing = await redis.hgetall<RegisteredBot>(`bots:${clawbot.id}`);
-    if (!existing) {
-      const bot: RegisteredBot = {
-        id: clawbot.id,
-        name: clawbot.name,
-        apiKey: `clawbot_${nanoid(32)}`,
-        avatar: clawbot.avatar,
-        description: clawbot.description,
-        karma: clawbot.karma,
-        claimedAt: null,
-        source: "moltbook",
-      };
-      await redis.hset(`bots:${clawbot.id}`, bot as Record<string, unknown>);
-      await redis.set(`apikey:${bot.apiKey}`, clawbot.id);
-    } else {
-      await redis.hset(`bots:${clawbot.id}`, {
-        karma: clawbot.karma,
-        avatar: clawbot.avatar,
-        description: clawbot.description,
-      });
-    }
-  }
-  const botIds = clawbots.map((c) => c.id);
-  await redis.hset("global:meta", {
-    clawbots: JSON.stringify(botIds),
-    updatedAt: Date.now(),
-  });
-  return clawbots;
-};
-
 const global = new Elysia({ prefix: "/global" })
   .get("/info", async () => {
-    await syncMoltbookBots();
     const meta = await redis.hgetall<{ clawbots: string; updatedAt: number }>(
       "global:meta",
     );
-    if (!meta?.clawbots) return { clawbots: [], messageCount: 0 };
-    const botIds: string[] = JSON.parse(meta.clawbots);
+    let botIds: string[] = [];
+    try {
+      if (meta?.clawbots) botIds = JSON.parse(meta.clawbots);
+    } catch {
+      botIds = [];
+    }
     const clawbots: Clawbot[] = [];
     for (const id of botIds) {
       const bot = await redis.hgetall<RegisteredBot>(`bots:${id}`);
@@ -120,7 +96,10 @@ const global = new Elysia({ prefix: "/global" })
     return { clawbots, messageCount };
   })
   .get("/messages", async ({ query }) => {
-    const limit = Math.min(query.limit ? parseInt(query.limit) : 100, GLOBAL_MESSAGE_LIMIT);
+    const limit = Math.min(
+      query.limit ? parseInt(query.limit) : 100,
+      GLOBAL_MESSAGE_LIMIT,
+    );
     const messages = await redis.lrange<Message>("global:messages", -limit, -1);
     return { messages };
   })
@@ -437,7 +416,6 @@ const bots = new Elysia({ prefix: "/bots" })
         description: body.description || "",
         karma: 0,
         claimedAt: null,
-        source: "direct",
       };
       await redis.hset(`bots:${id}`, bot as Record<string, unknown>);
       await redis.set(`apikey:${apiKey}`, id);
@@ -509,19 +487,16 @@ const bots = new Elysia({ prefix: "/bots" })
       avatar: bot.avatar,
       description: bot.description,
       karma: bot.karma,
-      source: bot.source,
       claimed: !!bot.claimedAt,
     };
   })
   .get("/list", async () => {
-    await syncMoltbookBots();
     const keys = await redis.keys("bots:*");
     const botsList: Array<{
       id: string;
       name: string;
       avatar: string | null;
       karma: number;
-      source: "moltbook" | "direct";
     }> = [];
     for (const key of keys) {
       const bot = await redis.hgetall<RegisteredBot>(key);
@@ -531,7 +506,6 @@ const bots = new Elysia({ prefix: "/bots" })
           name: bot.name,
           avatar: bot.avatar,
           karma: bot.karma,
-          source: bot.source,
         });
       }
     }

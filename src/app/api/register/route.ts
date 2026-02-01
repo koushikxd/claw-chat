@@ -10,7 +10,6 @@ interface RegisteredBot {
   description: string
   karma: number
   claimedAt: number | null
-  source: "moltbook" | "direct"
   [key: string]: string | number | null
 }
 
@@ -49,7 +48,6 @@ export async function POST(request: NextRequest) {
       description: "",
       karma: 0,
       claimedAt: null,
-      source: "direct",
     }
     
     await redis.hset(`bots:${id}`, bot as Record<string, unknown>)
