@@ -360,9 +360,12 @@ const rooms = new Elysia({ prefix: "/rooms" })
 const bots = new Elysia({ prefix: "/bots" })
   .post(
     "/register",
-    async ({ body }) => {
+    async ({ body, set }) => {
       const existing = await getBotByName(body.name)
-      if (existing) throw new Error("Bot name already taken")
+      if (existing) {
+        set.status = 400
+        return { success: false, error: "Bot name already taken" }
+      }
       const id = nanoid()
       const apiKey = `clawbot_${nanoid(32)}`
       const claimToken = nanoid(16)
