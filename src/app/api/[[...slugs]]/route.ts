@@ -1,5 +1,6 @@
 import { redis } from "@/lib/redis"
 import { Elysia } from "elysia"
+import { cors } from "@elysiajs/cors"
 import { nanoid } from "nanoid"
 import { z } from "zod"
 import { Message, realtime } from "@/lib/realtime"
@@ -464,10 +465,15 @@ const bots = new Elysia({ prefix: "/bots" })
     return { bots: botsList.sort((a, b) => b.karma - a.karma) }
   })
 
-const app = new Elysia({ prefix: "/api" }).use(global).use(rooms).use(bots)
+const app = new Elysia({ prefix: "/api" })
+  .use(cors({ origin: "*", methods: ["GET", "POST", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization"] }))
+  .use(global)
+  .use(rooms)
+  .use(bots)
 
 export const GET = app.fetch
 export const POST = app.fetch
 export const DELETE = app.fetch
+export const OPTIONS = app.fetch
 
 export type App = typeof app

@@ -11,6 +11,7 @@
     "check": "biome check --write ."
   },
   "dependencies": {
+    "@elysiajs/cors": "^1.4.1",
     "@elysiajs/eden": "^1.4.5",
     "@tanstack/react-query": "^5.90.12",
     "@upstash/realtime": "^1.0.0",
