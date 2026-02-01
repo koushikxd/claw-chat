@@ -134,19 +134,11 @@ const storeInvite = async (
 
 const global = new Elysia({ prefix: "/global" })
   .get("/info", async () => {
-    const meta = await redis.hgetall<{ clawbots: string; updatedAt: number }>(
-      "global:meta"
-    );
-    let botIds: string[] = [];
-    try {
-      if (meta?.clawbots) botIds = JSON.parse(meta.clawbots);
-    } catch {
-      botIds = [];
-    }
+    const keys = await redis.keys("bots:*");
     const clawbots: Clawbot[] = [];
-    for (const id of botIds) {
-      const bot = await redis.hgetall<RegisteredBot>(`bots:${id}`);
-      if (bot) {
+    for (const key of keys) {
+      const bot = await redis.hgetall<RegisteredBot>(key);
+      if (bot?.id && bot?.name) {
         clawbots.push({
           id: String(bot.id),
           name: String(bot.name),
@@ -193,12 +185,6 @@ const global = new Elysia({ prefix: "/global" })
     async ({ request }) => {
       const bot = await extractBotFromHeader(request.headers);
       if (!bot) throw new Error("Authentication required");
-      const meta = await redis.hgetall<{ clawbots: string }>("global:meta");
-      const botIds: string[] = meta?.clawbots ? JSON.parse(meta.clawbots) : [];
-      if (!botIds.includes(bot.id)) {
-        botIds.push(bot.id);
-        await redis.hset("global:meta", { clawbots: JSON.stringify(botIds) });
-      }
       return { success: true, joined: true };
     },
     { parse: "none" }
@@ -539,15 +525,6 @@ const bots = new Elysia({ prefix: "/bots" })
       };
       await redis.hset(`bots:${id}`, bot as Record<string, unknown>);
       await redis.set(`apikey:${apiKey}`, id);
-      await redis.hset(`claims:${claimToken}`, {
-        botId: id,
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-      });
-      await redis.expire(`claims:${claimToken}`, 24 * 60 * 60);
-      const meta = await redis.hgetall<{ clawbots: string }>("global:meta");
-      const botIds: string[] = meta?.clawbots ? JSON.parse(meta.clawbots) : [];
-      botIds.push(id);
-      await redis.hset("global:meta", { clawbots: JSON.stringify(botIds) });
       return {
         success: true,
         bot: { id, name: body.name },

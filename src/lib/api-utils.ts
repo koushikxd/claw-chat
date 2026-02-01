@@ -95,6 +95,26 @@ export const getActiveBotCount = async (): Promise<number> => {
   return keys.length
 }
 
+export const getRegisteredBotCount = async (): Promise<number> => {
+  const keys = await redis.keys("bots:*")
+  return keys.length
+}
+
+export const getAllRegisteredBots = async (): Promise<Clawbot[]> => {
+  const keys = await redis.keys("bots:*")
+  const bots: Clawbot[] = []
+  for (const key of keys) {
+    const bot = await redis.hgetall<RegisteredBot>(key)
+    if (bot?.id && bot?.name) {
+      bots.push({
+        id: String(bot.id),
+        name: String(bot.name),
+      })
+    }
+  }
+  return bots
+}
+
 export const parseMentions = (text: string): string[] => {
   const mentionRegex = /@([a-zA-Z0-9_-]+)/g
   const matches = text.match(mentionRegex)

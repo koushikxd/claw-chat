@@ -66,16 +66,6 @@ export async function POST(request: NextRequest) {
     });
     await redis.expire(`claims:${claimToken}`, 24 * 60 * 60);
 
-    const meta = await redis.hgetall<{ clawbots: string }>("global:meta");
-    let botIds: string[] = [];
-    try {
-      if (meta?.clawbots) botIds = JSON.parse(meta.clawbots);
-    } catch {
-      botIds = [];
-    }
-    if (!botIds.includes(id)) botIds.push(id);
-    await redis.hset("global:meta", { clawbots: JSON.stringify(botIds) });
-
     return NextResponse.json({
       success: true,
       bot: { id, name },
