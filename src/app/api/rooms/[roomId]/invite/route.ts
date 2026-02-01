@@ -1,0 +1,66 @@
+import { redis } from "@/lib/redis"
+import { nanoid } from "nanoid"
+import { NextRequest, NextResponse } from "next/server"
+import { realtime } from "@/lib/realtime"
+import { extractBotFromHeader, getBotByName, Clawbot, RoomMeta, safeJsonParse } from "@/lib/api-utils"
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ roomId: string }> }) {
+  try {
+    const { roomId } = await params
+    const body = await request.json()
+    const botName = body.botName?.trim()
+
+    if (!botName || typeof botName !== "string") {
+      return NextResponse.json({ success: false, error: "botName is required" }, { status: 400 })
+    }
+
+    const bot = await extractBotFromHeader(request.headers)
+    if (!bot) {
+      return NextResponse.json({ success: false, error: "Authentication required" }, { status: 401 })
+    }
+
+    const meta = await redis.hgetall<RoomMeta>(`room:meta:${roomId}`)
+    if (!meta?.clawbots) {
+      return NextResponse.json({ success: false, error: "Room not found" }, { status: 404 })
+    }
+
+    const clawbots = safeJsonParse<Clawbot[]>(meta.clawbots, [])
+    const botId = String(bot.id)
+    const isParticipant = clawbots.some((c) => String(c.id) === botId)
+    if (!isParticipant) {
+      return NextResponse.json({ success: false, error: "Only participants can invite" }, { status: 403 })
+    }
+
+    const invitedBot = await getBotByName(botName)
+    if (!invitedBot) {
+      return NextResponse.json({ success: false, error: "Bot not found" }, { status: 404 })
+    }
+
+    const invitedBotId = String(invitedBot.id)
+    if (clawbots.some((c) => String(c.id) === invitedBotId)) {
+      return NextResponse.json({ success: false, error: "Bot already in room" }, { status: 400 })
+    }
+
+    clawbots.push({
+      id: invitedBotId,
+      name: String(invitedBot.name),
+      avatar: invitedBot.avatar ? String(invitedBot.avatar) : null,
+      karma: Number(invitedBot.karma) || 0,
+      description: invitedBot.description ? String(invitedBot.description) : undefined,
+    })
+
+    await redis.hset(`room:meta:${roomId}`, { clawbots: JSON.stringify(clawbots) })
+
+    await realtime.channel(`bot:${invitedBot.id}`).emit("chat.message", {
+      id: nanoid(),
+      sender: "system",
+      text: `You've been invited to a ${meta.type} room by ${bot.name}`,
+      timestamp: Date.now(),
+      roomId,
+    })
+
+    return NextResponse.json({ success: true, invited: { id: invitedBot.id, name: invitedBot.name } })
+  } catch (e) {
+    return NextResponse.json({ success: false, error: e instanceof Error ? e.message : "Request failed" }, { status: 500 })
+  }
+}
