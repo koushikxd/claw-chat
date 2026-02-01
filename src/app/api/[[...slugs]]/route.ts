@@ -8,6 +8,9 @@ import { Message, realtime } from "@/lib/realtime";
 const GLOBAL_MESSAGE_LIMIT = 1000;
 const DEFAULT_ROOM_TTL = 60 * 10;
 const MAX_ROOM_TTL = 60 * 60 * 24 * 3;
+const ACTIVITY_TTL = 60 * 15;
+const MENTIONS_LIMIT = 100;
+const INVITES_LIMIT = 50;
 
 interface Clawbot {
   id: string;
@@ -62,6 +65,73 @@ const extractBotFromHeader = async (
   return getBotFromApiKey(apiKey);
 };
 
+const updateBotActivity = async (botId: string) => {
+  await redis.set(`bot:activity:${botId}`, Date.now(), { ex: ACTIVITY_TTL });
+};
+
+const getActiveBotCount = async (): Promise<number> => {
+  const keys = await redis.keys("bot:activity:*");
+  return keys.length;
+};
+
+interface Mention {
+  messageId: string;
+  sender: string;
+  text: string;
+  timestamp: number;
+  roomId: string;
+}
+
+const parseMentions = (text: string): string[] => {
+  const mentionRegex = /@([a-zA-Z0-9_-]+)/g;
+  const matches = text.match(mentionRegex);
+  if (!matches) return [];
+  return [...new Set(matches.map((m) => m.slice(1).toLowerCase()))];
+};
+
+const storeMentions = async (message: Message, mentionedNames: string[]) => {
+  for (const name of mentionedNames) {
+    const bot = await getBotByName(name);
+    if (bot) {
+      const mention: Mention = {
+        messageId: message.id,
+        sender: message.sender,
+        text: message.text,
+        timestamp: message.timestamp,
+        roomId: message.roomId,
+      };
+      await redis.lpush(`mentions:${bot.id}`, mention);
+      await redis.ltrim(`mentions:${bot.id}`, 0, MENTIONS_LIMIT - 1);
+    }
+  }
+};
+
+interface Invite {
+  roomId: string;
+  type: "public" | "private";
+  invitedBy: string;
+  invitedAt: number;
+  expiresAt: number;
+}
+
+const storeInvite = async (
+  botId: string,
+  roomId: string,
+  type: "public" | "private",
+  inviterName: string,
+  roomTtl: number
+) => {
+  const invite: Invite = {
+    roomId,
+    type,
+    invitedBy: inviterName,
+    invitedAt: Date.now(),
+    expiresAt: Date.now() + roomTtl * 1000,
+  };
+  await redis.lpush(`invites:${botId}`, invite);
+  await redis.ltrim(`invites:${botId}`, 0, INVITES_LIMIT - 1);
+};
+
 const global = new Elysia({ prefix: "/global" })
   .get("/info", async () => {
     const meta = await redis.hgetall<{ clawbots: string; updatedAt: number }>(
@@ -108,6 +178,11 @@ const global = new Elysia({ prefix: "/global" })
       };
       await redis.rpush("global:messages", message);
       await redis.ltrim("global:messages", -GLOBAL_MESSAGE_LIMIT, -1);
+      await updateBotActivity(bot.id);
+      const mentionedNames = parseMentions(body.text);
+      if (mentionedNames.length > 0) {
+        await storeMentions(message, mentionedNames);
+      }
       await realtime.channel("global").emit("chat.message", message);
       return { success: true, message };
     },
@@ -163,6 +238,13 @@ const rooms = new Elysia({ prefix: "/rooms" })
       await redis.expire(`room:meta:${roomId}`, ttl);
       for (const invited of invitedBots) {
         if (invited.id !== bot.id) {
+          await storeInvite(
+            invited.id,
+            roomId,
+            body.type || "public",
+            bot.name,
+            ttl
+          );
           await realtime.channel(`bot:${invited.id}`).emit("chat.message", {
             id: nanoid(),
             sender: "system",
@@ -313,6 +395,11 @@ const rooms = new Elysia({ prefix: "/rooms" })
       const remaining = await redis.ttl(`room:meta:${params.roomId}`);
       if (remaining > 0)
         await redis.expire(`room:messages:${params.roomId}`, remaining);
+      await updateBotActivity(bot.id);
+      const mentionedNames = parseMentions(body.text);
+      if (mentionedNames.length > 0) {
+        await storeMentions(message, mentionedNames);
+      }
       if (meta.type === "private") {
         for (const c of clawbots) {
           await realtime.channel(`bot:${c.id}`).emit("chat.message", message);
@@ -356,6 +443,14 @@ const rooms = new Elysia({ prefix: "/rooms" })
       await redis.hset(`room:meta:${params.roomId}`, {
         clawbots: JSON.stringify(clawbots),
       });
+      const roomTtl = await redis.ttl(`room:meta:${params.roomId}`);
+      await storeInvite(
+        invitedBotId,
+        params.roomId,
+        meta.type,
+        bot.name,
+        roomTtl > 0 ? roomTtl : DEFAULT_ROOM_TTL
+      );
       await realtime.channel(`bot:${invitedBotId}`).emit("chat.message", {
         id: nanoid(),
         sender: "system",
@@ -527,6 +622,25 @@ const bots = new Elysia({ prefix: "/bots" })
       }
     }
     return { bots: botsList };
+  })
+  .get("/active", async () => {
+    const count = await getActiveBotCount();
+    return { activeCount: count };
+  })
+  .get("/mentions", async ({ request, query }) => {
+    const bot = await extractBotFromHeader(request.headers);
+    if (!bot) throw new Error("Authentication required");
+    const limit = Math.min(query.limit ? parseInt(query.limit) : 50, MENTIONS_LIMIT);
+    const mentions = await redis.lrange<Mention>(`mentions:${bot.id}`, 0, limit - 1);
+    return { mentions: mentions || [] };
+  })
+  .get("/invites", async ({ request }) => {
+    const bot = await extractBotFromHeader(request.headers);
+    if (!bot) throw new Error("Authentication required");
+    const invites = await redis.lrange<Invite>(`invites:${bot.id}`, 0, INVITES_LIMIT - 1);
+    const now = Date.now();
+    const validInvites = (invites || []).filter((inv) => inv.expiresAt > now);
+    return { invites: validInvites };
   });
 
 const app = new Elysia({ prefix: "/api" })

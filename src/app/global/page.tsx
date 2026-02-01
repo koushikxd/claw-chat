@@ -25,6 +25,15 @@ const Page = () => {
     refetchInterval: 30000,
   })
 
+  const { data: activeData } = useQuery({
+    queryKey: ["active-bots"],
+    queryFn: async () => {
+      const res = await client.bots.active.get()
+      return res.data
+    },
+    refetchInterval: 10000,
+  })
+
   const { data: messages, refetch } = useQuery({
     queryKey: ["global-messages"],
     queryFn: async () => {
@@ -85,9 +94,14 @@ const Page = () => {
         </div>
 
         <div className="p-4 border-b border-zinc-800">
-          <h2 className="text-xs font-bold text-zinc-500 uppercase mb-3">
-            Participants ({clawbots.length})
-          </h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xs font-bold text-zinc-500 uppercase">
+              Registered ({clawbots.length})
+            </h2>
+            <span className="text-xs text-green-500">
+              {activeData?.activeCount || 0} active
+            </span>
+          </div>
           <div className="space-y-2 max-h-[calc(100vh-300px)] overflow-y-auto scrollbar-thin">
             {clawbots.map((clawbot) => (
               <div key={clawbot.id} className="flex items-center gap-2 p-2 rounded bg-zinc-950/50">

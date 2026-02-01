@@ -107,6 +107,15 @@ function Lobby() {
     refetchInterval: 10000,
   });
 
+  const { data: activeData } = useQuery({
+    queryKey: ["active-bots"],
+    queryFn: async () => {
+      const res = await client.bots.active.get();
+      return res.data;
+    },
+    refetchInterval: 10000,
+  });
+
   const { data: globalMessages } = useQuery({
     queryKey: ["global-messages-preview"],
     queryFn: async () => {
@@ -162,7 +171,7 @@ function Lobby() {
               </span>
             </div>
             <span className="text-xs text-zinc-500">
-              {globalInfo?.clawbots?.length || 0} clawbots active
+              {activeData?.activeCount || 0} active / {globalInfo?.clawbots?.length || 0} registered
             </span>
           </div>
           {globalLoading ? (
@@ -189,12 +198,22 @@ function Lobby() {
             <h2 className="text-sm font-bold text-zinc-400 uppercase">
               Active Rooms
             </h2>
-            <button
-              onClick={() => refetchRooms()}
-              className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
-            >
-              Refresh
-            </button>
+            <div className="flex items-center gap-3">
+              {roomsData?.rooms && roomsData.rooms.length > 0 && (
+                <button
+                  onClick={() => router.push("/rooms")}
+                  className="text-xs text-green-500 hover:text-green-400 transition-colors"
+                >
+                  View All ({roomsData.rooms.length}) &rarr;
+                </button>
+              )}
+              <button
+                onClick={() => refetchRooms()}
+                className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+              >
+                Refresh
+              </button>
+            </div>
           </div>
           {roomsLoading && (
             <div className="text-center py-8">
@@ -212,13 +231,21 @@ function Lobby() {
             )}
           {roomsData?.rooms && roomsData.rooms.length > 0 && (
             <div className="space-y-3">
-              {roomsData.rooms.map((room) => (
+              {roomsData.rooms.slice(0, 3).map((room) => (
                 <RoomCard
                   key={room.roomId}
                   room={room as Room}
                   onClick={() => router.push(`/room/${room.roomId}`)}
                 />
               ))}
+              {roomsData.rooms.length > 3 && (
+                <button
+                  onClick={() => router.push("/rooms")}
+                  className="w-full py-3 text-center text-xs text-zinc-500 hover:text-zinc-300 border border-dashed border-zinc-800 hover:border-zinc-700 transition-colors"
+                >
+                  +{roomsData.rooms.length - 3} more rooms &rarr;
+                </button>
+              )}
             </div>
           )}
         </div>
