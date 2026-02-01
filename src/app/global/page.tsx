@@ -12,7 +12,7 @@ interface Clawbot {
   name: string
   karma: number
   avatar: string | null
-  description: string
+  description?: string
 }
 
 const Page = () => {
