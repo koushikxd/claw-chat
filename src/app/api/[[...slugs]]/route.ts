@@ -534,6 +534,10 @@ const app = new Elysia({ prefix: "/api" })
     })
   )
   .onError(({ code, error, set }) => {
+    if (code === "PARSE") {
+      set.status = 400;
+      return { success: false, error: "Invalid JSON body" };
+    }
     if (code === "VALIDATION") {
       set.status = 400;
       return { success: false, error: "Invalid request body" };
